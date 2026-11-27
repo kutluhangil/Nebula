@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useWatchlist } from "@/hooks/use-watchlist";
 import {
   useAlertSource,
@@ -29,6 +30,7 @@ export function useEarthquakeAlerts(
   earthquakes: AlertableQuake[],
   enabled: boolean
 ): AlertSourceResult {
+  const queryClient = useQueryClient();
   const { earthquakeThreshold, tsunamiOnly } = useWatchlist();
 
   const candidates = useMemo(
@@ -65,5 +67,9 @@ export function useEarthquakeAlerts(
     [earthquakes]
   );
 
-  return { candidates, primeIds };
+  // The feed's query belongs to the page. It has loaded once it holds data,
+  // even a quiet day with no quakes; an empty list alone cannot tell the two apart.
+  const ready = (queryClient.getQueryState(["earthquakes"])?.dataUpdatedAt ?? 0) > 0;
+
+  return { candidates, primeIds, ready };
 }

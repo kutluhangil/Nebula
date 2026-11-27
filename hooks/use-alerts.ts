@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback } from "react";
-import { useWatchlist } from "@/hooks/use-watchlist";
+import { useCallback, useEffect } from "react";
+import { useWatchlist, type AlertSourceKey } from "@/hooks/use-watchlist";
 import { useNotifications } from "@/hooks/use-notifications";
 import {
   useEarthquakeAlerts,
@@ -22,16 +22,36 @@ import { useSolarAlerts } from "@/hooks/use-solar-alerts";
  * would be lying.
  */
 export function useAlerts(earthquakes: AlertableQuake[]) {
-  const { alertsEnabled, sources, setAlertsEnabled, rememberEvents } =
-    useWatchlist();
+  const {
+    alertsEnabled,
+    sources,
+    primePending,
+    setAlertsEnabled,
+    enableWithPriming,
+    settlePriming,
+  } = useWatchlist();
   const { permission, requestPermission } = useNotifications();
 
   const active = alertsEnabled && permission === "granted";
 
-  const quake = useEarthquakeAlerts(earthquakes, active && sources.earthquake);
-  const apod = useApodAlerts(active && sources.apod);
-  const launch = useLaunchAlerts(active && sources.launch);
-  const solar = useSolarAlerts(active && sources.solar);
+  const on = (key: AlertSourceKey) =>
+    active && sources[key] && !primePending.includes(key);
+
+  const quake = useEarthquakeAlerts(earthquakes, on("earthquake"));
+  const apod = useApodAlerts(on("apod"));
+  const launch = useLaunchAlerts(on("launch"));
+  const solar = useSolarAlerts(on("solar"));
+
+  // A source that had not loaded when alerts were turned on would otherwise
+  // report its first data as new: the backlog burst priming exists to prevent.
+  useEffect(() => {
+    if (!primePending.length) return;
+    const results = { earthquake: quake, apod, launch, solar };
+    const arrived = primePending.filter((key) => results[key].ready);
+    if (arrived.length) {
+      settlePriming(arrived.flatMap((key) => results[key].primeIds), arrived);
+    }
+  }, [apod, launch, primePending, quake, settlePriming, solar]);
 
   /**
    * Turning alerts on treats everything already qualifying as seen, so enabling
@@ -42,22 +62,13 @@ export function useAlerts(earthquakes: AlertableQuake[]) {
   const enableAlerts = useCallback(async () => {
     const granted = await requestPermission();
     if (granted !== "granted") return;
-    rememberEvents([
-      ...quake.primeIds,
-      ...apod.primeIds,
-      ...launch.primeIds,
-      ...solar.primeIds,
-    ]);
-    setAlertsEnabled(true);
-  }, [
-    apod.primeIds,
-    launch.primeIds,
-    quake.primeIds,
-    rememberEvents,
-    requestPermission,
-    setAlertsEnabled,
-    solar.primeIds,
-  ]);
+    const results = { earthquake: quake, apod, launch, solar };
+    const keys = Object.keys(results) as AlertSourceKey[];
+    enableWithPriming(
+      keys.flatMap((key) => results[key].primeIds),
+      keys.filter((key) => !results[key].ready)
+    );
+  }, [apod, enableWithPriming, launch, quake, requestPermission, solar]);
 
   const disableAlerts = useCallback(
     () => setAlertsEnabled(false),

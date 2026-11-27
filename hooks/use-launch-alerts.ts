@@ -62,5 +62,5 @@ export function useLaunchAlerts(enabled: boolean): AlertSourceResult {
     [candidates]
   );
 
-  return { candidates, primeIds };
+  return { candidates, primeIds, ready: data !== undefined && now !== null };
 }

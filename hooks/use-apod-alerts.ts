@@ -51,5 +51,5 @@ export function useApodAlerts(enabled: boolean): AlertSourceResult {
     [candidates]
   );
 
-  return { candidates, primeIds };
+  return { candidates, primeIds, ready: data !== undefined };
 }

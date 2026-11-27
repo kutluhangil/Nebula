@@ -16,6 +16,11 @@ export interface AlertSourceResult {
   candidates: AlertCandidate[];
   /** What enabling alerts should mark as already seen. */
   primeIds: string[];
+  /**
+   * Whether the source's data has arrived. Until it has, `primeIds` is empty
+   * because nothing is known yet, not because nothing is on screen.
+   */
+  ready: boolean;
 }
 
 interface AlertSourceOptions {

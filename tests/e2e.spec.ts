@@ -642,9 +642,8 @@ test.describe("runtime origin", () => {
 
     await page.goto("/");
     await expect(page.locator("canvas").first()).toBeVisible();
-    await page.waitForTimeout(3000);
-
-    expect(textures.length).toBe(3);
+    // A slow CI runner can take well over three seconds to request all three.
+    await expect.poll(() => textures.length, { timeout: 15_000 }).toBe(3);
     expect(textures.every((status) => status === 200)).toBe(true);
   });
 });
