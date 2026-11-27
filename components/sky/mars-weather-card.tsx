@@ -2,10 +2,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Thermometer } from "lucide-react";
-import { format } from "date-fns";
+import { format, type Locale as DateFnsLocale } from "date-fns";
 import { fetchJson } from "@/lib/api-client";
 import { FeedError } from "@/components/ui/feed-state";
 import { SkyCard } from "@/components/sky/sky-card";
+import { useLocale } from "@/lib/i18n";
 
 interface Range {
   average: number;
@@ -14,7 +15,7 @@ interface Range {
 }
 
 interface MarsWeather {
-  sol: number;
+  sol: number | null;
   firstUtc: string | null;
   lastUtc: string | null;
   season: string | null;
@@ -23,17 +24,32 @@ interface MarsWeather {
   pressurePa: Range | null;
   windSpeedMs: Range | null;
   archival: true;
-  missionEndedOn: string;
+  missionEndedOn: string | null;
   source: string;
 }
 
-function utcDay(value: string | null): string | null {
+const SEASON_TR: Record<string, string> = {
+  winter: "Kış",
+  spring: "İlkbahar",
+  summer: "Yaz",
+  autumn: "Sonbahar",
+  fall: "Sonbahar",
+};
+
+function utcDay(
+  value: string | null,
+  dateLocale: DateFnsLocale
+): string | null {
   if (!value) return null;
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : format(parsed, "d MMMM yyyy");
+  return Number.isNaN(parsed.getTime())
+    ? null
+    : format(parsed, "d MMMM yyyy", { locale: dateLocale });
 }
 
 export function MarsWeatherCard() {
+  const { locale, t, dateLocale } = useLocale();
+
   const { data, isLoading, isError, error, refetch, isFetching } =
     useQuery<MarsWeather>({
       queryKey: ["mars"],
@@ -42,27 +58,44 @@ export function MarsWeatherCard() {
       staleTime: Infinity,
     });
 
-  const measuredOn = utcDay(data?.firstUtc ?? null);
+  const measuredOn = utcDay(data?.firstUtc ?? null, dateLocale);
+  const missionEndFormatted = utcDay(data?.missionEndedOn ?? null, dateLocale);
+
+  const sourceText = data
+    ? locale === "tr"
+      ? `${data.source}. İniş aracı sessizleşti${
+          missionEndFormatted
+            ? ` ve görev ${missionEndFormatted} tarihinde sona erdi`
+            : ""
+        }; bu akış o zamandan beri aynı son pencereyi sunuyor.`
+      : `${data.source}. The lander fell silent${
+          missionEndFormatted
+            ? ` and the mission ended on ${missionEndFormatted}`
+            : " and the mission ended"
+        }; this feed has served the same final window ever since.`
+    : locale === "tr"
+      ? "NASA InSight iniş aracı, Elysium Planitia — görev Aralık 2022'de sona erdi"
+      : "NASA InSight lander, Elysium Planitia — mission ended December 2022";
+
+  const numberLocale = locale === "tr" ? "tr-TR" : "en-US";
+  const seasonLabel = data?.northernSeason
+    ? locale === "tr"
+      ? SEASON_TR[data.northernSeason.toLowerCase()] ?? data.northernSeason
+      : data.northernSeason
+    : null;
 
   return (
     <SkyCard
-      title="Mars Weather"
+      title={locale === "tr" ? t.sky.cardTitles.marsWeather : "Mars Weather"}
       icon={Thermometer}
       kind="archive"
-      source={
-        data
-          ? `${data.source}. The lander fell silent and the mission ended on ${format(
-              new Date(data.missionEndedOn),
-              "d MMMM yyyy"
-            )}; this feed has served the same final window ever since.`
-          : "NASA InSight lander, Elysium Planitia — mission ended December 2022"
-      }
+      source={sourceText}
     >
       {isLoading ? (
         <div className="h-52 skeleton rounded-[var(--r-md)]" aria-busy="true" />
       ) : isError || !data ? (
         <FeedError
-          title="Mars weather is unavailable right now."
+          title={t.sky.marsWeatherUnavailable}
           error={error}
           icon={Thermometer}
           onRetry={() => refetch()}
@@ -75,42 +108,53 @@ export function MarsWeatherCard() {
               weather on Mars today. */}
           <div>
             <div className="eyebrow">
-              Sol {data.sol.toLocaleString("en-US")}
+              {data.sol != null
+                ? `Sol ${data.sol.toLocaleString(numberLocale)}`
+                : "Sol —"}
               {measuredOn ? ` · ${measuredOn}` : ""}
             </div>
-            {data.temperatureC && (
-              <div className="flex items-baseline gap-2 mt-2">
-                <span className="display-2 text-[var(--text)] tabular">
-                  {data.temperatureC.average.toFixed(1)}
-                </span>
-                <span className="text-[var(--text-dim)] text-sm">°C average</span>
-              </div>
-            )}
+            {data.temperatureC &&
+              Number.isFinite(data.temperatureC.average) && (
+                <div className="flex items-baseline gap-2 mt-2">
+                  <span className="display-2 text-[var(--text)] tabular">
+                    {data.temperatureC.average.toFixed(1)}
+                  </span>
+                  <span className="text-[var(--text-dim)] text-sm">
+                    {locale === "tr" ? "°C ortalama" : "°C average"}
+                  </span>
+                </div>
+              )}
           </div>
 
           <dl className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {data.temperatureC && (
+            {data.temperatureC &&
+              Number.isFinite(data.temperatureC.min) &&
+              Number.isFinite(data.temperatureC.max) && (
+                <Cell
+                  label={locale === "tr" ? "Sıcaklık" : "Temperature"}
+                  value={
+                    locale === "tr"
+                      ? `${data.temperatureC.min.toFixed(1)} ile ${data.temperatureC.max.toFixed(1)} °C`
+                      : `${data.temperatureC.min.toFixed(1)} to ${data.temperatureC.max.toFixed(1)} °C`
+                  }
+                />
+              )}
+            {data.pressurePa && Number.isFinite(data.pressurePa.average) && (
               <Cell
-                label="Temperature"
-                value={`${data.temperatureC.min.toFixed(1)} to ${data.temperatureC.max.toFixed(1)} °C`}
-              />
-            )}
-            {data.pressurePa && (
-              <Cell
-                label="Pressure"
+                label={locale === "tr" ? "Basınç" : "Pressure"}
                 value={`${data.pressurePa.average.toFixed(0)} Pa`}
               />
             )}
-            {data.windSpeedMs && (
+            {data.windSpeedMs && Number.isFinite(data.windSpeedMs.average) && (
               <Cell
-                label="Wind"
+                label={locale === "tr" ? "Rüzgar" : "Wind"}
                 value={`${data.windSpeedMs.average.toFixed(1)} m/s`}
               />
             )}
-            {data.northernSeason && (
+            {seasonLabel && (
               <Cell
-                label="Northern season"
-                value={data.northernSeason}
+                label={locale === "tr" ? "Kuzey mevsimi" : "Northern season"}
+                value={seasonLabel}
                 capitalize
               />
             )}

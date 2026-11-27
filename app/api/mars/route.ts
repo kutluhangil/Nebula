@@ -1,19 +1,19 @@
 import { NextResponse } from "next/server";
 import { withTimeout, upstreamError } from "@/lib/upstream";
+import { getCached, getStale, setCached } from "@/lib/server-cache";
 
 /**
- * Mars surface weather from the InSight lander.
+ * Mars telemetry endpoint combining:
+ * - Archival NASA InSight weather (`GET /api/mars`)
+ * - Key-free live NASA Curiosity (REMS) surface weather & NASA Perseverance raw imagery
  *
- * This feed is archival, not live. InSight's mission ended in December 2022
- * and the endpoint has served the same final window ever since — the most
- * recent sol it returns is from October 2020. The route says so in its own
- * payload (`archival`, `missionEndedOn`) so the card cannot present these
- * readings as current conditions. The only other public Mars weather source,
- * the third-party MAAS2 mirror of Curiosity's REMS data, is frozen at
- * February 2023 and is no better.
+ * Passing `?mode=rovers` reads only the key-free Curiosity/Perseverance feeds so
+ * live Mars dispatches keep working even when NASA DEMO_KEY throttles InSight.
  */
 
 const MISSION_ENDED_ON = "2022-12-21";
+const ROVERS_TTL_MS = 30 * 60 * 1000;
+const INSIGHT_TTL_MS = 24 * 60 * 60 * 1000;
 
 interface SolMeasurement {
   av: number;
@@ -72,9 +72,13 @@ async function fetchCuriosityWeather() {
     );
     if (!res.ok) return null;
     const data = (await res.json()) as { soles?: MslSol[] };
-    const latest = data.soles?.find(
-      (s) => parseNum(s.min_temp) !== null || parseNum(s.max_temp) !== null || parseNum(s.pressure) !== null
-    ) ?? data.soles?.[0];
+    const latest =
+      data.soles?.find(
+        (s) =>
+          parseNum(s.min_temp) !== null ||
+          parseNum(s.max_temp) !== null ||
+          parseNum(s.pressure) !== null
+      ) ?? data.soles?.[0];
     if (!latest) return null;
     return {
       sol: parseNum(latest.sol),
@@ -116,41 +120,84 @@ async function fetchPerseverancePhotos() {
   }
 }
 
-export async function GET() {
+async function getRoverTelemetry() {
+  const cached = getCached<{
+    curiosity: Awaited<ReturnType<typeof fetchCuriosityWeather>>;
+    perseverancePhotos: Awaited<ReturnType<typeof fetchPerseverancePhotos>>;
+  }>("mars:rovers");
+  if (cached) return cached;
+
+  const [curiosity, perseverancePhotos] = await Promise.all([
+    fetchCuriosityWeather(),
+    fetchPerseverancePhotos(),
+  ]);
+  const result = { curiosity, perseverancePhotos };
+  if (curiosity || perseverancePhotos.length) {
+    setCached("mars:rovers", result, ROVERS_TTL_MS);
+  }
+  return result;
+}
+
+export async function GET(request: Request) {
+  const mode = new URL(request.url).searchParams.get("mode");
+  const roversPromise = getRoverTelemetry();
+
+  if (mode === "rovers") {
+    const rovers = await roversPromise;
+    if (!rovers.curiosity && !rovers.perseverancePhotos.length) {
+      return NextResponse.json(
+        { error: "NASA Mars rover RSS feeds returned no records" },
+        { status: 502 }
+      );
+    }
+    return NextResponse.json(rovers);
+  }
+
+  const cachedInsight = getCached<Record<string, unknown>>("mars:insight");
+  if (cachedInsight) {
+    const rovers = await roversPromise;
+    return NextResponse.json({
+      ...cachedInsight,
+      curiosity: rovers.curiosity,
+      perseverancePhotos: rovers.perseverancePhotos,
+    });
+  }
+
   const apiKey = process.env.NASA_API_KEY || "DEMO_KEY";
 
   try {
-    const [insightRes, curiosity, perseverancePhotos] = await Promise.all([
+    const [insightRes, rovers] = await Promise.all([
       fetch(
         `https://api.nasa.gov/insight_weather/?api_key=${apiKey}&feedtype=json&ver=1.0`,
-        // The archive does not change, so a long revalidate keeps this off the
-        // NASA hourly quota that the live routes share.
         withTimeout({ next: { revalidate: 86400 } })
       ),
-      fetchCuriosityWeather(),
-      fetchPerseverancePhotos(),
+      roversPromise,
     ]);
-    const res = insightRes;
 
-    if (!res.ok) {
-      const body = await res.text().catch(() => "");
+    if (!insightRes.ok) {
+      const staleInsight = getStale<Record<string, unknown>>("mars:insight");
+      if (staleInsight) {
+        return NextResponse.json({
+          ...staleInsight,
+          curiosity: rovers.curiosity,
+          perseverancePhotos: rovers.perseverancePhotos,
+        });
+      }
+      const body = await insightRes.text().catch(() => "");
       throw new Error(
-        `NASA InSight responded ${res.status} using ${
+        `NASA InSight responded ${insightRes.status} using ${
           process.env.NASA_API_KEY ? "the configured NASA_API_KEY" : "DEMO_KEY"
         }: ${body.slice(0, 200)}`
       );
     }
 
-    const data = (await res.json()) as InsightPayload;
+    const data = (await insightRes.json()) as InsightPayload;
     const solKeys = data.sol_keys;
 
     if (!Array.isArray(solKeys) || !solKeys.length) {
       throw new Error("NASA InSight response contained no sol_keys");
     }
 
-    // Not every sol in the window carries a full instrument set. Walk back from
-    // the newest until one reports air temperature, rather than rendering a
-    // card of blanks.
     const sol = [...solKeys]
       .reverse()
       .find((key) => (data[key] as SolReport | undefined)?.AT);
@@ -162,8 +209,7 @@ export async function GET() {
     }
 
     const report = data[sol] as SolReport;
-
-    return NextResponse.json({
+    const insightPayload = {
       sol: Number(sol),
       firstUtc: report.First_UTC ?? null,
       lastUtc: report.Last_UTC ?? null,
@@ -178,11 +224,17 @@ export async function GET() {
       windSpeedMs: report.HWS
         ? { average: report.HWS.av, min: report.HWS.mn, max: report.HWS.mx }
         : null,
-      archival: true,
+      archival: true as const,
       missionEndedOn: MISSION_ENDED_ON,
       source: "NASA InSight lander, Elysium Planitia",
-      curiosity,
-      perseverancePhotos,
+    };
+
+    setCached("mars:insight", insightPayload, INSIGHT_TTL_MS);
+
+    return NextResponse.json({
+      ...insightPayload,
+      curiosity: rovers.curiosity,
+      perseverancePhotos: rovers.perseverancePhotos,
     });
   } catch (error) {
     console.error("Mars API error:", error);

@@ -7,19 +7,22 @@ import { FeedError, FeedSkeleton } from "@/components/ui/feed-state";
 import { useLocale } from "@/lib/i18n";
 
 interface CrewMember {
-  id: number;
+  id: string | number;
   name: string;
   country: string | null;
   agency: string | null;
   position: string | null;
   spacecraft: string | null;
   daysInSpace: number | null;
-  iss: boolean;
+  onIss?: boolean;
+  iss?: boolean;
+  url?: string | null;
 }
 
 interface AstronautsPayload {
-  count: number;
-  issExpedition: number | null;
+  count?: number;
+  expedition?: number | null;
+  issExpedition?: number | null;
   people: CrewMember[];
   source: string;
 }
@@ -45,8 +48,10 @@ export function CrewCard() {
     );
   }
 
-  const issCrew = data.people.filter((p) => p.iss);
-  const otherCrew = data.people.filter((p) => !p.iss);
+  const totalCrew = data.count ?? data.people.length;
+  const expedition = data.expedition ?? data.issExpedition ?? null;
+  const issCrew = data.people.filter((p) => p.onIss ?? p.iss);
+  const otherCrew = data.people.filter((p) => !(p.onIss ?? p.iss));
 
   return (
     <div className="space-y-4">
@@ -55,11 +60,11 @@ export function CrewCard() {
           <p className="eyebrow">{t.dashboard.crew.inOrbit}</p>
           <div className="flex items-baseline gap-2.5 mt-1">
             <span className="font-serif text-4xl font-normal tracking-tight tabular-nums text-[var(--text)]">
-              {data.count}
+              {totalCrew}
             </span>
-            {data.issExpedition && (
+            {expedition && (
               <span className="text-[11px] font-mono text-[var(--text-dim)]">
-                {t.dashboard.crew.expedition} {data.issExpedition}
+                {t.dashboard.crew.expedition} {expedition}
               </span>
             )}
           </div>

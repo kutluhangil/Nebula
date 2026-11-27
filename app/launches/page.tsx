@@ -8,7 +8,7 @@ import {
   Calendar,
   CheckCircle,
   XCircle,
-  Clock,
+  ArrowUpRight,
   ExternalLink,
 } from "lucide-react";
 import { format, formatDistanceToNow } from "date-fns";
@@ -18,21 +18,11 @@ import { Countdown } from "@/components/ui/countdown";
 import { useNow } from "@/hooks/use-now";
 import { useLocale } from "@/lib/i18n";
 import { EtchedBanner } from "@/components/ui/etched-banner";
-
-interface Launch {
-  id: string;
-  name: string;
-  date_utc: string;
-  success: boolean | null;
-  details: string | null;
-  links: {
-    patch: { small: string | null; large: string | null };
-    webcast: string | null;
-    article: string | null;
-  };
-  rocket: string;
-  provider?: string;
-}
+import { NasaSectionPlate } from "@/components/ui/nasa-section-plate";
+import {
+  LaunchDetailModal,
+  type LaunchItem,
+} from "@/components/launches/launch-modal";
 
 interface LaunchRecord {
   sampled: number;
@@ -44,9 +34,44 @@ interface LaunchRecord {
 }
 
 interface SpaceXData {
-  latest: Launch | null;
-  upcoming: Launch[];
+  latest: LaunchItem | null;
+  upcoming: LaunchItem[];
   record: LaunchRecord;
+}
+
+function LaunchPatch({
+  src,
+  alt,
+  boxClassName,
+  imgClassName,
+  iconClassName,
+}: {
+  src: string | null | undefined;
+  alt: string;
+  boxClassName: string;
+  imgClassName: string;
+  iconClassName: string;
+}) {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const showImage = Boolean(src) && failedSrc !== src;
+
+  return (
+    <div
+      className={`${boxClassName} bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center flex-shrink-0 overflow-hidden`}
+    >
+      {showImage ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src ?? ""}
+          alt={alt}
+          onError={() => setFailedSrc(src ?? null)}
+          className={imgClassName}
+        />
+      ) : (
+        <Rocket className={iconClassName} />
+      )}
+    </div>
+  );
 }
 
 function SuccessRecord({ record }: { record: LaunchRecord }) {
@@ -100,6 +125,7 @@ function SuccessRecord({ record }: { record: LaunchRecord }) {
 export default function LaunchesPage() {
   const { t, dateLocale } = useLocale();
   const [scope, setScope] = useState<"spacex" | "all">("spacex");
+  const [selectedLaunch, setSelectedLaunch] = useState<LaunchItem | null>(null);
 
   const { data, isLoading, isError, error, refetch } = useQuery<SpaceXData>({
     queryKey: ["spacex", scope],
@@ -124,7 +150,7 @@ export default function LaunchesPage() {
 
   return (
     <div className="min-h-screen w-full pt-28 pb-24 px-4 md:px-8 lg:px-10">
-      <div className="max-w-5xl mx-auto space-y-8">
+      <div className="max-w-7xl mx-auto space-y-8">
         <EtchedBanner
           preset="ember"
           eyebrow={t.nav.launches}
@@ -182,9 +208,19 @@ export default function LaunchesPage() {
         {/* Next launch hero */}
         {nextLaunch && (
           <motion.div
+            role="button"
+            tabIndex={0}
+            aria-label={`${nextLaunch.name} — ${t.launches.inspectMission}`}
+            onClick={() => setSelectedLaunch(nextLaunch)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                setSelectedLaunch(nextLaunch);
+              }
+            }}
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="glass-card p-6 mb-8 border-l-2"
+            className="group glass-card p-6 mb-8 border-l-2 cursor-pointer hover:border-[var(--accent)]/60 hover:bg-[var(--surface-hover)] hover:-translate-y-0.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/60"
             style={{ borderLeftColor: "var(--accent)" }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -194,26 +230,27 @@ export default function LaunchesPage() {
                   {windowOpened ? t.launches.windowOpen : t.launches.nextLaunch}
                 </span>
               </div>
-              {nextLaunch.provider && (
-                <span className="font-mono text-xs text-[var(--text-faint)]">
-                  {nextLaunch.provider}
+              <div className="flex items-center gap-3">
+                {nextLaunch.provider && (
+                  <span className="font-mono text-xs text-[var(--text-faint)]">
+                    {nextLaunch.provider}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--text-faint)] group-hover:text-[var(--accent)] transition-colors">
+                  {t.launches.inspectMission}
+                  <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </span>
-              )}
+              </div>
             </div>
 
             <div className="flex flex-col md:flex-row items-start md:items-center gap-6">
-              <div className="w-20 h-20 rounded-2xl bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center flex-shrink-0 overflow-hidden">
-                {nextLaunch.links?.patch?.large ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={nextLaunch.links.patch.large}
-                    alt={nextLaunch.name}
-                    className="w-18 h-18 object-cover"
-                  />
-                ) : (
-                  <Rocket className="w-8 h-8 text-[var(--accent)]" />
-                )}
-              </div>
+              <LaunchPatch
+                src={nextLaunch.links?.patch?.large ?? nextLaunch.links?.patch?.small}
+                alt={nextLaunch.name}
+                boxClassName="w-20 h-20 rounded-2xl"
+                imgClassName="w-18 h-18 object-cover"
+                iconClassName="w-8 h-8 text-[var(--accent)]"
+              />
               <div className="flex-1 min-w-0">
                 <h2 className="font-serif text-2xl text-[var(--text)] mb-1">
                   {nextLaunch.name}
@@ -252,6 +289,7 @@ export default function LaunchesPage() {
                   href={nextLaunch.links.webcast}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
                   className="btn-primary !px-4 !py-2.5 !min-h-0 !text-xs shrink-0"
                 >
                   {t.launches.watchLive}
@@ -264,37 +302,35 @@ export default function LaunchesPage() {
 
         {/* Upcoming missions */}
         {remainingLaunches.length > 0 && (
-          <div className="mb-8">
-            <h2 className="text-[var(--text)] font-semibold text-sm mb-3 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[var(--accent)]" />
-              {t.launches.upcoming}
-            </h2>
+          <div className="space-y-4">
+            <NasaSectionPlate
+              variant="launches"
+              title={t.launches.upcoming}
+              compact
+            />
             <div className="space-y-3">
               {remainingLaunches.map((launch, i) => (
-                <motion.div
+                <motion.button
                   key={launch.id}
+                  type="button"
+                  onClick={() => setSelectedLaunch(launch)}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.05 }}
-                  className="glass-card p-4 flex items-center gap-4"
+                  className="w-full text-left group glass-card p-4 flex items-center gap-4 cursor-pointer hover:border-[var(--accent)]/60 hover:bg-[var(--surface-hover)] hover:-translate-y-0.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/60"
                 >
-                  <div className="w-10 h-10 rounded-xl bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center flex-shrink-0 overflow-hidden">
-                    {launch.links?.patch?.small ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={launch.links.patch.small}
-                        alt={launch.name}
-                        className="w-9 h-9 object-cover"
-                      />
-                    ) : (
-                      <Rocket className="w-4 h-4 text-[var(--text-faint)]" />
-                    )}
-                  </div>
+                  <LaunchPatch
+                    src={launch.links?.patch?.small ?? launch.links?.patch?.large}
+                    alt={launch.name}
+                    boxClassName="w-10 h-10 rounded-xl"
+                    imgClassName="w-9 h-9 object-cover"
+                    iconClassName="w-4 h-4 text-[var(--text-faint)]"
+                  />
                   <div className="flex-1 min-w-0">
-                    <div className="text-[var(--text)] font-medium text-sm truncate">
+                    <div className="text-[var(--text)] font-medium text-sm truncate group-hover:text-[var(--accent)] transition-colors">
                       {launch.name}
                     </div>
-                    <div className="text-[var(--text-faint)] text-xs font-mono">
+                    <div className="text-[var(--text-faint)] text-xs font-mono truncate">
                       {[launch.provider, launch.rocket].filter(Boolean).join(" · ")}
                     </div>
                   </div>
@@ -311,7 +347,11 @@ export default function LaunchesPage() {
                       })}
                     </div>
                   </div>
-                </motion.div>
+                  <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-mono text-[var(--text-faint)] group-hover:text-[var(--accent)] transition-colors shrink-0 pl-2 border-l border-[var(--border)]">
+                    {t.launches.inspectMission}
+                    <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  </span>
+                </motion.button>
               ))}
             </div>
           </div>
@@ -319,48 +359,60 @@ export default function LaunchesPage() {
 
         {/* Most recent launch */}
         {data?.latest && (
-          <div>
-            <h2 className="text-[var(--text)] font-semibold text-sm mb-3 flex items-center gap-2">
-              <CheckCircle className="w-4 h-4 text-[var(--accent-green)]" />
-              {t.launches.mostRecent}
-            </h2>
+          <div className="space-y-4">
+            <NasaSectionPlate
+              variant="orbit"
+              title={t.launches.mostRecent}
+              compact
+            />
             <motion.div
+              role="button"
+              tabIndex={0}
+              aria-label={`${data.latest.name} — ${t.launches.inspectMission}`}
+              onClick={() => setSelectedLaunch(data.latest)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setSelectedLaunch(data.latest);
+                }
+              }}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              className="glass-card p-5"
+              className="group glass-card p-5 cursor-pointer hover:border-[var(--accent)]/60 hover:bg-[var(--surface-hover)] hover:-translate-y-0.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]/60"
             >
               <div className="flex items-start gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-[var(--surface)] border border-[var(--border)] flex items-center justify-center flex-shrink-0 overflow-hidden">
-                  {data.latest.links?.patch?.large ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={data.latest.links.patch.large}
-                      alt={data.latest.name}
-                      className="w-13 h-13 object-cover"
-                    />
-                  ) : (
-                    <Rocket className="w-6 h-6 text-[var(--text-faint)]" />
-                  )}
-                </div>
+                <LaunchPatch
+                  src={data.latest.links?.patch?.large ?? data.latest.links?.patch?.small}
+                  alt={data.latest.name}
+                  boxClassName="w-14 h-14 rounded-2xl"
+                  imgClassName="w-13 h-13 object-cover"
+                  iconClassName="w-6 h-6 text-[var(--text-faint)]"
+                />
                 <div className="flex-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 mb-1">
-                    <h3 className="text-[var(--text)] font-bold text-base">
-                      {data.latest.name}
-                    </h3>
-                    {data.latest.provider && (
-                      <span className="text-[11px] font-mono text-[var(--text-faint)]">
-                        · {data.latest.provider}
-                      </span>
-                    )}
-                    {data.latest.success ? (
-                      <span className="flex items-center gap-1 text-[var(--accent-green)] text-xs font-mono">
-                        <CheckCircle className="w-3 h-3" /> {t.launches.success}
-                      </span>
-                    ) : data.latest.success === false ? (
-                      <span className="flex items-center gap-1 text-[var(--accent-red)] text-xs font-mono">
-                        <XCircle className="w-3 h-3" /> {t.launches.failed}
-                      </span>
-                    ) : null}
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-[var(--text)] font-bold text-base group-hover:text-[var(--accent)] transition-colors">
+                        {data.latest.name}
+                      </h3>
+                      {data.latest.provider && (
+                        <span className="text-[11px] font-mono text-[var(--text-faint)]">
+                          · {data.latest.provider}
+                        </span>
+                      )}
+                      {data.latest.success ? (
+                        <span className="flex items-center gap-1 text-[var(--accent-green)] text-xs font-mono">
+                          <CheckCircle className="w-3 h-3" /> {t.launches.success}
+                        </span>
+                      ) : data.latest.success === false ? (
+                        <span className="flex items-center gap-1 text-[var(--accent-red)] text-xs font-mono">
+                          <XCircle className="w-3 h-3" /> {t.launches.failed}
+                        </span>
+                      ) : null}
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--text-faint)] group-hover:text-[var(--accent)] transition-colors">
+                      {t.launches.inspectMission}
+                      <ArrowUpRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    </span>
                   </div>
                   <div className="text-[var(--text-faint)] text-xs font-mono mb-3">
                     {format(new Date(data.latest.date_utc), "PPP", {
@@ -377,6 +429,7 @@ export default function LaunchesPage() {
                       href={data.latest.links.webcast}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
                       className="inline-flex items-center gap-1.5 mt-3 text-xs text-[var(--accent)] hover:underline"
                     >
                       {t.launches.watchRecording}
@@ -397,6 +450,11 @@ export default function LaunchesPage() {
           </div>
         )}
       </div>
+
+      <LaunchDetailModal
+        launch={selectedLaunch}
+        onClose={() => setSelectedLaunch(null)}
+      />
     </div>
   );
 }

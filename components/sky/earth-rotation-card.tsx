@@ -5,25 +5,33 @@ import { earthRotation, SIDEREAL_DAY_SECONDS } from "@/lib/astronomy";
 import { useLocation } from "@/hooks/use-location";
 import { useNow } from "@/hooks/use-now";
 import { SkyCard } from "@/components/sky/sky-card";
+import { useLocale } from "@/lib/i18n";
 
 /** 86164.0905 s as h/m/s, for the line that explains the sidereal day. */
-function siderealDayLabel(): string {
+function siderealDayLabel(locale: "en" | "tr"): string {
   const hours = Math.floor(SIDEREAL_DAY_SECONDS / 3600);
   const minutes = Math.floor((SIDEREAL_DAY_SECONDS % 3600) / 60);
   const seconds = SIDEREAL_DAY_SECONDS % 60;
-  return `${hours}h ${minutes}m ${seconds.toFixed(4)}s`;
+  return locale === "tr"
+    ? `${hours}sa ${minutes}dk ${seconds.toFixed(4)}sn`
+    : `${hours}h ${minutes}m ${seconds.toFixed(4)}s`;
 }
 
 export function EarthRotationCard() {
+  const { locale, t } = useLocale();
   const now = useNow();
   const { coords, status, request } = useLocation();
 
   return (
     <SkyCard
-      title="Earth Rotation"
+      title={locale === "tr" ? t.sky.cardTitles.earthRotation : "Earth Rotation"}
       icon={Globe2}
       kind="computed"
-      source="WGS84 ellipsoid parameters and the IERS mean sidereal day"
+      source={
+        locale === "tr"
+          ? "WGS84 elipsoit parametreleri ve IERS ortalama yıldız günü"
+          : "WGS84 ellipsoid parameters and the IERS mean sidereal day"
+      }
     >
       {now === null ? (
         <div className="h-52 skeleton rounded-[var(--r-md)]" aria-busy="true" />
@@ -53,23 +61,34 @@ function RotationReadout({
   canAsk: boolean;
   onRequestLocation: () => void;
 }) {
+  const { locale, t } = useLocale();
   const { surfaceSpeedKmh, degreesSinceUtcMidnight } = earthRotation(
     date,
     latitude
   );
+  const numberLocale = locale === "tr" ? "tr-TR" : "en-US";
 
   return (
     <div className="flex flex-col gap-6">
       <div>
         <div className="flex items-baseline gap-2">
           <span className="display-2 text-[var(--text)] tabular">
-            {Math.round(surfaceSpeedKmh).toLocaleString("en-US")}
+            {Math.round(surfaceSpeedKmh).toLocaleString(numberLocale)}
           </span>
           <span className="text-[var(--text-dim)] text-sm">km/h</span>
         </div>
         <p className="text-[var(--text-dim)] text-sm mt-1.5">
           {latitude === null ? (
-            <>Ground speed at the equator</>
+            locale === "tr" ? (
+              <>Ekvatordaki yüzey hızı</>
+            ) : (
+              <>Ground speed at the equator</>
+            )
+          ) : locale === "tr" ? (
+            <>
+              {Math.abs(latitude).toFixed(2)}°
+              {latitude >= 0 ? "K" : "G"} enleminde yüzey hızı
+            </>
           ) : (
             <>
               Ground speed at {Math.abs(latitude).toFixed(2)}°
@@ -84,17 +103,21 @@ function RotationReadout({
       {latitude === null && (
         <div className="text-xs text-[var(--text-faint)]">
           {locating ? (
-            "Locating…"
+            t.dashboard.iss.locating
           ) : canAsk ? (
             <button
               onClick={onRequestLocation}
-              className="inline-flex items-center gap-1.5 hover:text-[var(--text-dim)] transition-colors tap"
+              className="inline-flex items-center gap-1.5 hover:text-[var(--text-dim)] transition-colors tap cursor-pointer"
             >
               <MapPin className="w-3 h-3" strokeWidth={1.5} aria-hidden="true" />
               <span className="underline underline-offset-2 decoration-dotted">
-                Show the speed at my latitude
+                {locale === "tr"
+                  ? "Enlemimdeki hızı göster"
+                  : "Show the speed at my latitude"}
               </span>
             </button>
+          ) : locale === "tr" ? (
+            "Konum kullanılamıyor, bu nedenle ekvator değeri gösteriliyor."
           ) : (
             "Location unavailable, so the equatorial figure is shown."
           )}
@@ -102,16 +125,24 @@ function RotationReadout({
       )}
 
       <dl className="grid grid-cols-1 gap-3">
-        <Row label="Sidereal day" value={siderealDayLabel()} />
         <Row
-          label="Turned since 00:00 UTC"
+          label={locale === "tr" ? "Yıldız günü" : "Sidereal day"}
+          value={siderealDayLabel(locale)}
+        />
+        <Row
+          label={
+            locale === "tr"
+              ? "00:00 UTC'den beri dönüş"
+              : "Turned since 00:00 UTC"
+          }
           value={`${degreesSinceUtcMidnight.toFixed(2)}°`}
         />
       </dl>
 
       <p className="text-[var(--text-faint)] text-xs leading-relaxed">
-        One rotation against the stars takes about 3 minutes 56 seconds less
-        than a solar day, because Earth also moves along its orbit.
+        {locale === "tr"
+          ? "Dünya yörüngesinde de ilerlediği için yıldızlara göre bir tam dönüş, güneş gününden yaklaşık 3 dakika 56 saniye daha kısa sürer."
+          : "One rotation against the stars takes about 3 minutes 56 seconds less than a solar day, because Earth also moves along its orbit."}
       </p>
     </div>
   );

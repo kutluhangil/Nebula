@@ -2,11 +2,23 @@
 
 import { Moon } from "lucide-react";
 import { format } from "date-fns";
-import { moonPhase, nextMoonPhase } from "@/lib/astronomy";
+import { moonPhase, nextMoonPhase, type MoonPhaseName } from "@/lib/astronomy";
 import { useNow } from "@/hooks/use-now";
 import { SkyCard } from "@/components/sky/sky-card";
+import { useLocale } from "@/lib/i18n";
 
 const DISC_RADIUS = 46;
+
+const PHASE_NAME_TR: Record<MoonPhaseName, string> = {
+  "New Moon": "Yeni Ay",
+  "Waxing Crescent": "Hilal (Büyüyen)",
+  "First Quarter": "İlk Dördün",
+  "Waxing Gibbous": "Şişkin Ay (Büyüyen)",
+  "Full Moon": "Dolunay",
+  "Waning Gibbous": "Şişkin Ay (Küçülen)",
+  "Last Quarter": "Son Dördün",
+  "Waning Crescent": "Hilal (Küçülen)",
+};
 
 /**
  * The lit part of the disc.
@@ -33,14 +45,19 @@ function litPath(illumination: number, waxing: boolean): string {
 }
 
 export function MoonPhaseCard() {
+  const { locale, t } = useLocale();
   const now = useNow();
 
   return (
     <SkyCard
-      title="Moon Phase"
+      title={locale === "tr" ? t.sky.cardTitles.moonPhase : "Moon Phase"}
       icon={Moon}
       kind="computed"
-      source="Computed with suncalc, an implementation of Meeus' astronomical algorithms"
+      source={
+        locale === "tr"
+          ? "Meeus astronomik algoritmalarını uygulayan suncalc ile hesaplandı"
+          : "Computed with suncalc, an implementation of Meeus' astronomical algorithms"
+      }
     >
       {now === null ? (
         // useNow is null until the client clock is known. Rendering a phase
@@ -54,8 +71,11 @@ export function MoonPhaseCard() {
 }
 
 function MoonPhaseReadout({ date }: { date: Date }) {
+  const { locale, dateLocale } = useLocale();
   const { name, illumination, ageDays, distanceKm, waxing } = moonPhase(date);
   const illuminationPercent = illumination * 100;
+  const displayName = locale === "tr" ? PHASE_NAME_TR[name] : name;
+  const numberLocale = locale === "tr" ? "tr-TR" : "en-US";
 
   return (
     <div className="flex flex-col gap-6">
@@ -64,7 +84,11 @@ function MoonPhaseReadout({ date }: { date: Date }) {
           viewBox="-52 -52 104 104"
           className="w-24 h-24 shrink-0"
           role="img"
-          aria-label={`${name}, ${illuminationPercent.toFixed(0)} percent illuminated`}
+          aria-label={
+            locale === "tr"
+              ? `${displayName}, yüzde ${illuminationPercent.toFixed(0)} aydınlık`
+              : `${displayName}, ${illuminationPercent.toFixed(0)} percent illuminated`
+          }
         >
           <circle
             r={DISC_RADIUS}
@@ -75,28 +99,41 @@ function MoonPhaseReadout({ date }: { date: Date }) {
         </svg>
 
         <div className="min-w-0">
-          <div className="display-3 text-[var(--text)]">{name}</div>
+          <div className="display-3 text-[var(--text)]">{displayName}</div>
           <div className="text-[var(--text-dim)] text-sm mt-1 tabular">
-            {illuminationPercent.toFixed(1)}% illuminated
+            {locale === "tr"
+              ? `%${illuminationPercent.toFixed(1)} aydınlık`
+              : `${illuminationPercent.toFixed(1)}% illuminated`}
           </div>
         </div>
       </div>
 
       <dl className="grid grid-cols-2 gap-3">
-        <Metric label="Age" value={`${ageDays.toFixed(1)} days`} />
         <Metric
-          label="Distance"
-          value={`${Math.round(distanceKm).toLocaleString("en-US")} km`}
+          label={locale === "tr" ? "Ay yaşı" : "Age"}
+          value={
+            locale === "tr"
+              ? `${ageDays.toFixed(1)} gün`
+              : `${ageDays.toFixed(1)} days`
+          }
+        />
+        <Metric
+          label={locale === "tr" ? "Uzaklık" : "Distance"}
+          value={`${Math.round(distanceKm).toLocaleString(numberLocale)} km`}
         />
         {/* Dates only. The search is accurate to within about a quarter of an
             hour of the true syzygy, which is not a clock time worth printing. */}
         <Metric
-          label="Next new moon"
-          value={format(nextMoonPhase(date, 0), "d MMM yyyy")}
+          label={locale === "tr" ? "Sonraki yeni ay" : "Next new moon"}
+          value={format(nextMoonPhase(date, 0), "d MMM yyyy", {
+            locale: dateLocale,
+          })}
         />
         <Metric
-          label="Next full moon"
-          value={format(nextMoonPhase(date, 0.5), "d MMM yyyy")}
+          label={locale === "tr" ? "Sonraki dolunay" : "Next full moon"}
+          value={format(nextMoonPhase(date, 0.5), "d MMM yyyy", {
+            locale: dateLocale,
+          })}
         />
       </dl>
     </div>

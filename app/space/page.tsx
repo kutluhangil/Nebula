@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Satellite, Star, Zap, AlertTriangle, Rocket, Users, ArrowRight } from "lucide-react";
+import { Rocket, ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { APODCard } from "@/components/dashboard/apod-card";
 import { ISSTracker } from "@/components/dashboard/iss-tracker";
@@ -10,10 +10,11 @@ import { SolarCard } from "@/components/dashboard/solar-card";
 import { CrewCard } from "@/components/dashboard/crew-card";
 import { MarsRoversCard } from "@/components/sky/mars-rovers-card";
 import { EtchedBanner } from "@/components/ui/etched-banner";
+import { NasaSectionPlate } from "@/components/ui/nasa-section-plate";
 import { useLocale } from "@/lib/i18n";
 
 export default function SpacePage() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
 
   return (
     <div className="min-h-screen w-full pt-28 pb-24 px-4 md:px-8 lg:px-10">
@@ -26,37 +27,81 @@ export default function SpacePage() {
           subtitle={t.space.subtitle}
         />
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
-          <div className="lg:col-span-2 space-y-6">
-            <div>
-              <SectionLabel icon={Star} label={t.dashboard.sections.apod} />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-7 space-y-6">
+            <section className="space-y-3">
+              <NasaSectionPlate
+                variant="apod"
+                compact
+                title={t.dashboard.sections.apod}
+                subtitle={
+                  locale === "tr"
+                    ? "NASA Günlük Gökbilim Arşivi"
+                    : "NASA Daily Imagery Archive"
+                }
+              />
               <APODCard />
-            </div>
-            <div>
-              <SectionLabel icon={AlertTriangle} label={t.dashboard.sections.asteroids} />
+            </section>
+            <section className="space-y-3">
+              <NasaSectionPlate
+                variant="orbit"
+                compact
+                title={t.dashboard.sections.asteroids}
+                subtitle="NASA NeoWs"
+              />
               <AsteroidCard />
-            </div>
-            <div>
-              <SectionLabel icon={Satellite} label={t.sky.marsLiveTitle} live />
-              <MarsRoversCard />
-            </div>
+            </section>
+            <section className="space-y-3">
+              <NasaSectionPlate
+                variant="mars-live"
+                compact
+                title={t.sky.marsLiveTitle}
+                subtitle={t.sky.sections.marsLiveCap}
+                rightSlot={<LiveBadge label={t.common.live} />}
+              />
+              <div className="[&:not(:has(>section.glass-card))]:glass-panel [&:has(>div[aria-busy])]:p-5">
+                <MarsRoversCard />
+              </div>
+            </section>
           </div>
 
-          <div className="space-y-6">
-            <div>
-              <SectionLabel icon={Satellite} label={t.dashboard.sections.iss} live />
+          <div className="lg:col-span-5 space-y-6">
+            <section className="space-y-3">
+              <NasaSectionPlate
+                variant="orbit"
+                compact
+                title={t.dashboard.sections.iss}
+                subtitle="wheretheiss.at · SGP4"
+                rightSlot={<LiveBadge label={t.common.live} />}
+              />
               <ISSTracker />
-            </div>
-            <div>
-              <SectionLabel icon={Zap} label={t.dashboard.sections.solar} live />
+            </section>
+            <section className="space-y-3">
+              <NasaSectionPlate
+                variant="solar"
+                compact
+                title={t.dashboard.sections.solar}
+                subtitle="NOAA SWPC · SDO 171Å"
+                rightSlot={<LiveBadge label={t.common.live} />}
+              />
               <SolarCard />
-            </div>
-            <div>
-              <SectionLabel icon={Users} label={t.dashboard.sections.crew} live />
-              <div className="glass-panel p-5">
+            </section>
+            <section className="space-y-3">
+              <NasaSectionPlate
+                variant="good-to-know"
+                compact
+                title={t.dashboard.sections.crew}
+                subtitle={
+                  locale === "tr"
+                    ? "Güncel Yörünge Mürettebatı"
+                    : "Active Orbital Roster"
+                }
+                rightSlot={<LiveBadge label={t.common.live} />}
+              />
+              <div className="glass-panel p-5 [&:has(>[role=status])]:p-0">
                 <CrewCard />
               </div>
-            </div>
+            </section>
           </div>
         </div>
 
@@ -90,20 +135,11 @@ export default function SpacePage() {
   );
 }
 
-function SectionLabel({
-  icon: Icon,
-  label,
-  live = false,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  live?: boolean;
-}) {
+function LiveBadge({ label }: { label: string }) {
   return (
-    <div className="flex items-center gap-2 mb-3 px-0.5">
-      <Icon className="w-4 h-4 text-[var(--accent)]" />
-      <span className="text-[var(--text)] font-semibold text-sm">{label}</span>
-      {live && <span className="live-dot" />}
-    </div>
+    <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg)]/60 px-2 py-1 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--text-dim)]">
+      <span className="live-dot" />
+      {label}
+    </span>
   );
 }

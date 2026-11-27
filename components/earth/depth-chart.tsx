@@ -42,6 +42,7 @@ function TooltipBox({
   active?: boolean;
   payload?: Array<{ payload: Point }>;
 }) {
+  const { locale } = useLocale();
   if (!active || !payload?.length) return null;
   const p = payload[0].payload;
   return (
@@ -52,7 +53,7 @@ function TooltipBox({
       <div className="tabular font-mono text-sm text-[var(--text)] mt-0.5">
         M{p.mag.toFixed(1)}
         <span className="text-[var(--text-faint)] mx-1.5">·</span>
-        {p.depth.toFixed(0)} km deep
+        {p.depth.toFixed(0)} km {locale === "tr" ? "derinlik" : "deep"}
       </div>
     </TooltipShell>
   );
@@ -65,8 +66,16 @@ function TooltipBox({
  * map. This plots the events we have, not a rate, so it is unaffected by the
  * feed's 100-event cap.
  */
-export function DepthChart({ earthquakes }: { earthquakes: Quake[] }) {
-  const { t } = useLocale();
+export function DepthChart({
+  earthquakes,
+  isLoading = false,
+  isError = false,
+}: {
+  earthquakes: Quake[];
+  isLoading?: boolean;
+  isError?: boolean;
+}) {
+  const { t, locale } = useLocale();
   const data = useMemo<Point[]>(
     () =>
       earthquakes
@@ -83,59 +92,73 @@ export function DepthChart({ earthquakes }: { earthquakes: Quake[] }) {
   return (
     <ChartFrame
       eyebrow={t.earth.depthScatter}
-      caption={`${data.length} ${t.earth.depthCaption}`}
+      caption={isLoading || isError ? "—" : `${data.length} ${t.earth.depthCaption}`}
     >
-      <div className="h-56 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <ScatterChart margin={{ top: 8, right: 8, bottom: 16, left: -12 }}>
-            <CartesianGrid {...gridProps} vertical />
-            <XAxis
-              type="number"
-              dataKey="depth"
-              name="Depth"
-              unit="km"
-              tick={axisTick}
-              axisLine={axisLineProps}
-              tickLine={false}
-              label={{
-                value: "DEPTH (KM)",
-                position: "insideBottom",
-                offset: -2,
-                style: axisLabel,
-              }}
-            />
-            <YAxis
-              type="number"
-              dataKey="mag"
-              name="Magnitude"
-              // The page filters by threshold, so a fixed floor of 4 left an
-              // empty band under every M5+ view. Follow the data instead.
-              domain={["dataMin - 0.2", "dataMax + 0.2"]}
-              allowDecimals={false}
-              tick={axisTick}
-              axisLine={false}
-              tickLine={false}
-              width={40}
-            />
-            <ZAxis range={[36, 36]} />
-            <Tooltip
-              cursor={{ stroke: "var(--border-strong)", strokeDasharray: "3 3" }}
-              content={<TooltipBox />}
-            />
-            <Scatter
-              data={data}
-              isAnimationActive={false}
-              fillOpacity={0.85}
-              stroke="var(--surface-1)"
-              strokeWidth={2}
-            >
-              {data.map((p, i) => (
-                <Cell key={i} fill={p.color} />
-              ))}
-            </Scatter>
-          </ScatterChart>
-        </ResponsiveContainer>
-      </div>
+      {isLoading ? (
+        <div className="h-56 w-full rounded-xl skeleton" aria-busy="true" />
+      ) : isError ? (
+        <div className="h-56 w-full flex items-center justify-center text-xs font-mono text-[var(--text-faint)] text-center px-4">
+          {t.dashboard.earthquakes.unavailable}
+        </div>
+      ) : data.length === 0 ? (
+        <div className="h-56 w-full flex items-center justify-center text-xs font-mono text-[var(--text-faint)] text-center px-4">
+          {locale === "tr"
+            ? "Seçili filtreler için deprem verisi yok."
+            : "No earthquakes match the active filters."}
+        </div>
+      ) : (
+        <div className="h-56 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <ScatterChart margin={{ top: 8, right: 8, bottom: 16, left: -12 }}>
+              <CartesianGrid {...gridProps} vertical />
+              <XAxis
+                type="number"
+                dataKey="depth"
+                name={locale === "tr" ? "Derinlik" : "Depth"}
+                unit="km"
+                tick={axisTick}
+                axisLine={axisLineProps}
+                tickLine={false}
+                label={{
+                  value: locale === "tr" ? "DERİNLİK (KM)" : "DEPTH (KM)",
+                  position: "insideBottom",
+                  offset: -2,
+                  style: axisLabel,
+                }}
+              />
+              <YAxis
+                type="number"
+                dataKey="mag"
+                name={locale === "tr" ? "Büyüklük" : "Magnitude"}
+                // The page filters by threshold, so a fixed floor of 4 left an
+                // empty band under every M5+ view. Follow the data instead.
+                domain={["dataMin - 0.2", "dataMax + 0.2"]}
+                allowDecimals={false}
+                tick={axisTick}
+                axisLine={false}
+                tickLine={false}
+                width={40}
+              />
+              <ZAxis range={[36, 36]} />
+              <Tooltip
+                cursor={{ stroke: "var(--border-strong)", strokeDasharray: "3 3" }}
+                content={<TooltipBox />}
+              />
+              <Scatter
+                data={data}
+                isAnimationActive={false}
+                fillOpacity={0.85}
+                stroke="var(--surface-1)"
+                strokeWidth={2}
+              >
+                {data.map((p, i) => (
+                  <Cell key={i} fill={p.color} />
+                ))}
+              </Scatter>
+            </ScatterChart>
+          </ResponsiveContainer>
+        </div>
+      )}
     </ChartFrame>
   );
 }

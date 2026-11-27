@@ -10,14 +10,26 @@ import { PlanetCard } from "@/components/sky/planet-card";
 import { AstronomyFactCard } from "@/components/sky/astronomy-fact-card";
 import { SpaceQuoteCard } from "@/components/sky/space-quote-card";
 import { EtchedBanner } from "@/components/ui/etched-banner";
+import {
+  NasaSectionPlate,
+  type NasaPlateVariant,
+} from "@/components/ui/nasa-section-plate";
 import { useLocale } from "@/lib/i18n";
 
 export default function SkyPage() {
   const { t } = useLocale();
 
-  const sections = [
+  const sections: Array<{
+    id: string;
+    plateVariant: NasaPlateVariant;
+    heading: string;
+    caption: string;
+    cards: React.ReactNode[];
+    columns: string;
+  }> = [
     {
       id: "computed",
+      plateVariant: "lunar",
       heading: t.sky.sections.computed,
       caption: t.sky.sections.computedCap,
       cards: [<MoonPhaseCard key="moon" />, <EarthRotationCard key="rotation" />],
@@ -25,6 +37,7 @@ export default function SkyPage() {
     },
     {
       id: "daily",
+      plateVariant: "constellations",
       heading: t.sky.sections.daily,
       caption: t.sky.sections.dailyCap,
       cards: [
@@ -35,6 +48,7 @@ export default function SkyPage() {
     },
     {
       id: "mars-live",
+      plateVariant: "mars-live",
       heading: t.sky.sections.marsLive,
       caption: t.sky.sections.marsLiveCap,
       cards: [<MarsRoversCard key="rovers" />],
@@ -42,10 +56,19 @@ export default function SkyPage() {
     },
     {
       id: "archive",
+      plateVariant: "mars-archive",
       heading: t.sky.sections.archive,
       caption: t.sky.sections.archiveCap,
       cards: [<MarsWeatherCard key="mars" />],
       columns: "lg:grid-cols-1",
+    },
+    {
+      id: "reading",
+      plateVariant: "good-to-know",
+      heading: t.sky.sections.reading,
+      caption: t.sky.sections.readingCap,
+      cards: [<AstronomyFactCard key="fact" />, <SpaceQuoteCard key="quote" />],
+      columns: "lg:grid-cols-2",
     },
   ];
 
@@ -73,15 +96,14 @@ export default function SkyPage() {
             }}
             className="space-y-5"
           >
-            <div className="panel-head px-1">
-              <h2
-                id={`${section.id}-heading`}
-                className="panel-title font-serif text-lg"
-              >
-                {section.heading}
-              </h2>
-              <span className="eyebrow">{section.caption}</span>
-            </div>
+            <span id={`${section.id}-heading`} className="sr-only">
+              {section.heading}
+            </span>
+            <NasaSectionPlate
+              variant={section.plateVariant}
+              title={section.heading}
+              subtitle={section.caption}
+            />
             <div
               className={`grid grid-cols-1 ${section.columns} gap-6 items-stretch`}
             >
@@ -89,25 +111,6 @@ export default function SkyPage() {
             </div>
           </motion.section>
         ))}
-
-        <motion.section
-          aria-labelledby="reading-heading"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.8, delay: 0.35, ease: [0.16, 1, 0.3, 1] }}
-          className="space-y-5"
-        >
-          <div className="panel-head px-1">
-            <h2 id="reading-heading" className="panel-title font-serif text-lg">
-              {t.sky.sections.reading}
-            </h2>
-            <span className="eyebrow">{t.sky.sections.readingCap}</span>
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
-            <AstronomyFactCard />
-            <SpaceQuoteCard />
-          </div>
-        </motion.section>
       </div>
     </div>
   );

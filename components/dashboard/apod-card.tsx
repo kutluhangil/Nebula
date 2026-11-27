@@ -42,6 +42,7 @@ export function APODCard() {
   const [dayOffset, setDayOffset] = useState(0);
   const [fullscreen, setFullscreen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [imgError, setImgError] = useState(false);
   const closeFullscreen = useCallback(() => setFullscreen(false), []);
   const modalRef = useModal(fullscreen, closeFullscreen);
 
@@ -126,7 +127,10 @@ export function APODCard() {
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => setDayOffset((d) => Math.min(6, d + 1))}
+              onClick={() => {
+                setImgError(false);
+                setDayOffset((d) => Math.min(6, d + 1));
+              }}
               disabled={dayOffset >= 6 || isFetching}
               aria-label={t.dashboard.apod.prevDay}
               title={t.dashboard.apod.prevDay}
@@ -136,7 +140,10 @@ export function APODCard() {
             </button>
             <button
               type="button"
-              onClick={() => setDayOffset((d) => Math.max(0, d - 1))}
+              onClick={() => {
+                setImgError(false);
+                setDayOffset((d) => Math.max(0, d - 1));
+              }}
               disabled={dayOffset === 0 || isFetching}
               aria-label={t.dashboard.apod.nextDay}
               title={t.dashboard.apod.nextDay}
@@ -157,12 +164,13 @@ export function APODCard() {
               allow="accelerometer; encrypted-media; gyroscope; picture-in-picture"
               allowFullScreen
             />
-          ) : displayImage ? (
+          ) : displayImage && !imgError ? (
             <>
               <Image
                 src={displayImage}
                 alt={data.title}
                 fill
+                onError={() => setImgError(true)}
                 className="object-cover transition-transform duration-700 hover:scale-105"
                 unoptimized
               />

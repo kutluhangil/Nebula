@@ -13,6 +13,7 @@ import { useWatchlist, type EarthquakeThreshold } from "@/hooks/use-watchlist";
 import { fetchJson } from "@/lib/api-client";
 import { FeedError } from "@/components/ui/feed-state";
 import { EtchedBanner } from "@/components/ui/etched-banner";
+import { NasaSectionPlate } from "@/components/ui/nasa-section-plate";
 import { useLocale } from "@/lib/i18n";
 import {
   EVENT_CATEGORIES,
@@ -23,6 +24,12 @@ import {
   type EventsResponse,
   type NaturalEvent,
 } from "@/lib/natural-events";
+
+const LAYER_LABELS_TR: Record<EventCategory, string> = {
+  wildfires: "Orman Yangınları",
+  volcanoes: "Volkanlar",
+  severeStorms: "Şiddetli Fırtınalar",
+};
 
 // Leaflet must be dynamically imported (no SSR)
 const EarthquakeMap = dynamic(
@@ -44,7 +51,7 @@ interface EarthquakeFeature {
 }
 
 export default function EarthPage() {
-  const { t, dateLocale } = useLocale();
+  const { t, locale, dateLocale } = useLocale();
   const [mapFocused, setMapFocused] = useState(false);
   const [selectedFocus, setSelectedFocus] = useState<[number, number] | null>(null);
   const [activeLayers, setActiveLayers] = useState<EventCategory[]>([]);
@@ -101,7 +108,8 @@ export default function EarthPage() {
   const naturalEvents: NaturalEvent[] = layerQueries.flatMap(
     (query) => query.data?.events ?? []
   );
-  const layersLoading = layerQueries.some((query) => query.isLoading);
+  const layersLoading =
+    layerQueries.some((query) => query.isLoading) || (showRadar && radar.isLoading);
   const failedLayer = layerQueries.find((query) => query.isError);
 
   const toggleLayer = (category: EventCategory) =>
@@ -122,6 +130,7 @@ export default function EarthPage() {
     (q) => q.properties.mag >= 5 && q.properties.mag < 6
   );
   const tsunamiAlerts = quakes.filter((q) => q.properties.tsunami === 1);
+  const windowSuffix = locale === "tr" ? "7g" : "7d";
 
   return (
     <div className="min-h-screen w-full pt-28 pb-24 px-4 md:px-8 lg:px-10">
@@ -131,7 +140,7 @@ export default function EarthPage() {
           eyebrow={t.earth.badge}
           titlePre={t.earth.titlePre}
           titleItalic={t.earth.titleItalic}
-          subtitle={`USGS · M${earthquakeThreshold}.0+ · 7d${tsunamiOnly ? ` · ${t.earth.tsunamiOnly}` : ""}`}
+          subtitle={`USGS · M${earthquakeThreshold}.0+ · ${windowSuffix}${tsunamiOnly ? ` · ${t.earth.tsunamiOnly}` : ""}`}
         />
 
         <div className="mb-6 flex flex-col gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -145,6 +154,7 @@ export default function EarthPage() {
                 type="button"
                 key={threshold}
                 onClick={() => setEarthquakeThreshold(threshold)}
+                aria-pressed={earthquakeThreshold === threshold}
                 className={`rounded-lg border px-3 py-1.5 text-xs font-mono transition-colors cursor-pointer ${
                   earthquakeThreshold === threshold
                     ? "border-[var(--accent)] bg-[var(--surface-hover)] text-[var(--text)]"
@@ -157,6 +167,7 @@ export default function EarthPage() {
             <button
               type="button"
               onClick={() => setTsunamiOnly(!tsunamiOnly)}
+              aria-pressed={tsunamiOnly}
               className={`rounded-lg border px-3 py-1.5 text-xs font-mono transition-colors cursor-pointer ${
                 tsunamiOnly
                   ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
@@ -208,51 +219,87 @@ export default function EarthPage() {
           ))}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-          <MagnitudeChart earthquakes={quakes} />
-          <DepthChart earthquakes={quakes} />
-        </div>
+        <section className="space-y-4">
+          <NasaSectionPlate
+            variant="seismic"
+            compact
+            title={
+              locale === "tr"
+                ? "Sismik Telemetri ve Dağılım"
+                : "Seismic Telemetry & Distribution"
+            }
+            subtitle={
+              isLoading || quakesFailed
+                ? `USGS · M${earthquakeThreshold}.0+ · ${windowSuffix}`
+                : locale === "tr"
+                  ? `USGS · M${earthquakeThreshold}.0+ · 7g · ${quakes.length} olay`
+                  : `USGS · M${earthquakeThreshold}.0+ · 7d · ${quakes.length} events`
+            }
+          />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <MagnitudeChart
+              earthquakes={quakes}
+              isLoading={isLoading}
+              isError={quakesFailed}
+            />
+            <DepthChart
+              earthquakes={quakes}
+              isLoading={isLoading}
+              isError={quakesFailed}
+            />
+          </div>
+        </section>
 
         {/* Map */}
-        <div
+        <section
           id="seismic-map-panel"
           className={
             mapFocused
-              ? "fixed inset-3 z-[90] flex flex-col rounded-2xl border border-[var(--border-strong)] bg-[var(--bg)] p-3 shadow-[var(--panel-shadow)] sm:inset-8"
-              : "mb-8"
+              ? "fixed inset-3 z-[90] flex flex-col gap-3 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg)] p-3 shadow-[var(--panel-shadow)] sm:inset-8"
+              : "space-y-3 mb-8"
           }
         >
-          <div className="flex items-center gap-2 mb-3">
-            <Activity className="w-4 h-4 text-[var(--accent)]" />
-            <span className="text-[var(--text)] font-semibold text-sm">
-              {t.earth.mapTitle}
-            </span>
-            <div className="ml-auto flex items-center gap-3 text-xs text-[var(--text-faint)]">
-              {MAGNITUDE_BANDS.map((b) => (
-                <span key={b.key} className="hidden sm:flex items-center gap-1 font-mono">
-                  <span
-                    className="w-2 h-2 rounded-full inline-block"
-                    style={{ backgroundColor: b.color }}
-                  />
-                  {b.key}
-                </span>
-              ))}
-              <button
-                type="button"
-                onClick={() => setMapFocused(!mapFocused)}
-                className="ml-1 inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2.5 py-1 text-[10px] font-mono uppercase tracking-wide text-[var(--text-dim)] transition-colors hover:text-[var(--text)] cursor-pointer"
-              >
-                {mapFocused ? <X className="h-3 w-3" /> : <Focus className="h-3 w-3" />}
-                {mapFocused ? t.earth.close : t.earth.focus}
-              </button>
-            </div>
-          </div>
-          <div className="mb-3 flex flex-wrap items-center gap-2">
+          <NasaSectionPlate
+            variant="seismic"
+            compact
+            title={t.earth.mapTitle}
+            subtitle={
+              mapFocused
+                ? locale === "tr"
+                  ? "Odak görünümünden çıkmak için Esc tuşuna basın"
+                  : "Press Escape to exit focus view"
+                : undefined
+            }
+            rightSlot={
+              <div className="flex items-center gap-3 text-xs text-[var(--text-faint)]">
+                {MAGNITUDE_BANDS.map((b) => (
+                  <span key={b.key} className="hidden md:flex items-center gap-1 font-mono">
+                    <span
+                      className="w-2 h-2 rounded-full inline-block"
+                      style={{ backgroundColor: b.color }}
+                    />
+                    {b.key}
+                  </span>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setMapFocused(!mapFocused)}
+                  aria-expanded={mapFocused}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] px-2.5 py-1 text-[10px] font-mono uppercase tracking-wide text-[var(--text-dim)] transition-colors hover:text-[var(--text)] cursor-pointer"
+                >
+                  {mapFocused ? <X className="h-3 w-3" /> : <Focus className="h-3 w-3" />}
+                  {mapFocused ? t.earth.close : t.earth.focus}
+                </button>
+              </div>
+            }
+          />
+          <div className="flex flex-wrap items-center gap-2">
             <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[var(--text-faint)]">
               {t.earth.layers}
             </span>
             {EVENT_CATEGORIES.map((category) => {
               const layer = EVENT_LAYERS[category];
+              const label = locale === "tr" ? LAYER_LABELS_TR[category] : layer.label;
               const active = activeLayers.includes(category);
               const count = layerQueries[EVENT_CATEGORIES.indexOf(category)]?.data
                 ?.events.length;
@@ -262,7 +309,7 @@ export default function EarthPage() {
                   type="button"
                   onClick={() => toggleLayer(category)}
                   aria-pressed={active}
-                  className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-mono uppercase tracking-wide transition-colors ${
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-mono uppercase tracking-wide transition-colors cursor-pointer ${
                     active
                       ? "border-[var(--text-faint)] text-[var(--text)]"
                       : "border-[var(--border)] text-[var(--text-faint)] hover:text-[var(--text-dim)]"
@@ -275,7 +322,7 @@ export default function EarthPage() {
                       opacity: active ? 1 : 0.35,
                     }}
                   />
-                  {layer.label}
+                  {label}
                   {active && count !== undefined ? ` · ${count}` : ""}
                   <span className="sr-only">{active ? " (shown)" : " (hidden)"}</span>
                 </button>
@@ -285,7 +332,7 @@ export default function EarthPage() {
               type="button"
               onClick={() => setShowRadar(!showRadar)}
               aria-pressed={showRadar}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-mono uppercase tracking-wide transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-mono uppercase tracking-wide transition-colors cursor-pointer ${
                 showRadar
                   ? "border-[var(--text-faint)] text-[var(--text)]"
                   : "border-[var(--border)] text-[var(--text-faint)] hover:text-[var(--text-dim)]"
@@ -298,7 +345,7 @@ export default function EarthPage() {
                   opacity: showRadar ? 1 : 0.35,
                 }}
               />
-              {RADAR_LAYER.label}
+              {locale === "tr" ? "Yağış Radarı" : RADAR_LAYER.label}
               <span className="sr-only">{showRadar ? " (shown)" : " (hidden)"}</span>
             </button>
 
@@ -306,7 +353,7 @@ export default function EarthPage() {
               type="button"
               onClick={() => setShowTsunamiLayer(!showTsunamiLayer)}
               aria-pressed={showTsunamiLayer}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-mono uppercase tracking-wide transition-colors ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-mono uppercase tracking-wide transition-colors cursor-pointer ${
                 showTsunamiLayer
                   ? "border-[var(--text-faint)] text-[var(--text)]"
                   : "border-[var(--border)] text-[var(--text-faint)] hover:text-[var(--text-dim)]"
@@ -319,7 +366,7 @@ export default function EarthPage() {
                   opacity: showTsunamiLayer ? 1 : 0.35,
                 }}
               />
-              {TSUNAMI_LAYER.label}
+              {locale === "tr" ? "Tsunami Uyarıları" : TSUNAMI_LAYER.label}
               {showTsunamiLayer ? ` · ${tsunamiAlerts.length}` : ""}
               <span className="sr-only">
                 {showTsunamiLayer ? " (shown)" : " (hidden)"}
@@ -328,14 +375,16 @@ export default function EarthPage() {
 
             {layersLoading && (
               <span className="text-[10px] font-mono uppercase tracking-wide text-[var(--text-faint)]">
-                Loading…
+                {t.common.loading}
               </span>
             )}
             {failedLayer && (
               <span className="text-[10px] text-[#e0483d]" role="status">
                 {failedLayer.error instanceof Error
                   ? failedLayer.error.message
-                  : "A layer failed to load"}
+                  : locale === "tr"
+                    ? "Bir katman yüklenemedi"
+                    : "A layer failed to load"}
               </span>
             )}
             {/* A radar layer that silently draws nothing is indistinguishable
@@ -344,7 +393,9 @@ export default function EarthPage() {
               <span className="text-[10px] text-[#e0483d]" role="status">
                 {radar.error instanceof Error
                   ? radar.error.message
-                  : "The weather radar layer failed to load"}
+                  : locale === "tr"
+                    ? "Hava durumu radarı yüklenemedi"
+                    : "The weather radar layer failed to load"}
               </span>
             )}
             {showRadar && radar.data && (
@@ -359,34 +410,41 @@ export default function EarthPage() {
               ? "No natural event layers shown."
               : `Showing ${naturalEvents.length} events across ${activeLayers.length} layers.`}
           </p>
-          <EarthquakeMap
-            key={mapFocused ? "focused" : "default"}
-            earthquakes={quakes}
-            naturalEvents={naturalEvents}
-            radarTileBase={showRadar ? radar.data?.tileBase ?? null : null}
-            highlightTsunami={showTsunamiLayer}
-            focusCenter={selectedFocus}
-            height={mapFocused ? "calc(100vh - 8rem)" : "500px"}
-          />
-        </div>
+          <div className={mapFocused ? "flex-1 min-h-0 relative" : undefined}>
+            <div className={mapFocused ? "absolute inset-0" : undefined}>
+              <EarthquakeMap
+                key={mapFocused ? "focused" : "default"}
+                earthquakes={quakes}
+                naturalEvents={naturalEvents}
+                radarTileBase={showRadar ? radar.data?.tileBase ?? null : null}
+                highlightTsunami={showTsunamiLayer}
+                focusCenter={selectedFocus}
+                height={mapFocused ? "100%" : "500px"}
+              />
+            </div>
+          </div>
+        </section>
 
         {/* Recent major events */}
         {major.length > 0 && (
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-[var(--accent-red)]" />
-                <span className="text-[var(--text)] font-semibold text-sm">
-                  {t.earth.majorEvents}
+          <section className="space-y-4">
+            <NasaSectionPlate
+              variant="seismic"
+              compact
+              title={t.earth.majorEvents}
+              subtitle={t.earth.clickHint}
+              rightSlot={
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--bg)]/60 px-2.5 py-1 font-mono text-[10px] uppercase tracking-wide text-[var(--accent-red)]">
+                  <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                  {major.length}
                 </span>
-              </div>
-              <span className="text-xs font-mono text-[var(--text-faint)]">
-                {t.earth.clickHint}
-              </span>
-            </div>
+              }
+            />
             <div className="space-y-2">
               {major.slice(0, 5).map((q) => {
                 const [lon, lat] = q.geometry.coordinates;
+                const isSelected =
+                  selectedFocus?.[0] === lat && selectedFocus?.[1] === lon;
                 return (
                   <button
                     type="button"
@@ -397,7 +455,9 @@ export default function EarthPage() {
                         .getElementById("seismic-map-panel")
                         ?.scrollIntoView({ behavior: "smooth", block: "center" });
                     }}
-                    className="w-full glass-card p-4 flex items-center gap-4 text-left hover:border-[var(--border-strong)] transition-colors cursor-pointer"
+                    className={`w-full glass-card p-4 flex items-center gap-4 text-left hover:border-[var(--border-strong)] transition-colors cursor-pointer ${
+                      isSelected ? "border-[var(--accent)]" : ""
+                    }`}
                   >
                     <div
                       className="w-12 h-12 rounded-full border flex items-center justify-center flex-shrink-0"
@@ -432,7 +492,7 @@ export default function EarthPage() {
                 );
               })}
             </div>
-          </div>
+          </section>
         )}
       </div>
     </div>

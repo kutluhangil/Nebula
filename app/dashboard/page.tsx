@@ -16,6 +16,7 @@ import { WatchlistCard } from "@/components/dashboard/watchlist-card";
 import { fetchJson } from "@/lib/api-client";
 import { useLocale } from "@/lib/i18n";
 import { EtchedBanner } from "@/components/ui/etched-banner";
+import { NasaSectionPlate } from "@/components/ui/nasa-section-plate";
 
 export default function DashboardPage() {
   const { t, locale } = useLocale();
@@ -61,9 +62,19 @@ export default function DashboardPage() {
 
         {/* Band 01 — Briefing & Watchlist */}
         <section className="space-y-5">
-          <BandDivider
-            index="01"
-            label={locale === "tr" ? "GÜNLÜK ÖZET & UYARILAR" : "BRIEFING & WATCHLIST"}
+          <NasaSectionPlate
+            variant="briefing"
+            compact
+            title={
+              locale === "tr"
+                ? "Günlük Özet & Uyarılar"
+                : "Briefing & Watchlist"
+            }
+            rightSlot={
+              <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--accent)]">
+                01
+              </span>
+            }
           />
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             <div className="lg:col-span-7">
@@ -77,9 +88,19 @@ export default function DashboardPage() {
 
         {/* Band 02 — Orbit & Deep Space */}
         <section className="space-y-5">
-          <BandDivider
-            index="02"
-            label={locale === "tr" ? "YÖRÜNGE, GÖKYÜZÜ & UZAY HAVASI" : "ORBIT, SKY & SPACE WEATHER"}
+          <NasaSectionPlate
+            variant="apod"
+            compact
+            title={
+              locale === "tr"
+                ? "Yörünge, Gökyüzü & Uzay Havası"
+                : "Orbit, Sky & Space Weather"
+            }
+            rightSlot={
+              <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--accent)]">
+                02
+              </span>
+            }
           />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
             <APODCard />
@@ -97,9 +118,19 @@ export default function DashboardPage() {
 
         {/* Band 03 — Launches, Crew & Atmosphere */}
         <section className="space-y-5">
-          <BandDivider
-            index="03"
-            label={locale === "tr" ? "FIRLATMALAR, MÜRETTEBAT & ATMOSFER" : "LAUNCHES, CREW & ATMOSPHERE"}
+          <NasaSectionPlate
+            variant="weather"
+            compact
+            title={
+              locale === "tr"
+                ? "Fırlatmalar, Mürettebat & Atmosfer"
+                : "Launches, Crew & Atmosphere"
+            }
+            rightSlot={
+              <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-[var(--accent)]">
+                03
+              </span>
+            }
           />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
             <SpaceXCard />
@@ -119,43 +150,20 @@ export default function DashboardPage() {
         {/* Band 04 — Seismic Dispatch */}
         <section>
           <div className="space-y-4">
-            <BandDivider
-              index="04"
-              label={t.dashboard.sections.earthquakes}
-              source="USGS · M4.0+ / 7D"
+            <NasaSectionPlate
+              variant="seismic"
+              compact
+              title={t.dashboard.sections.earthquakes}
+              rightSlot={
+                <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--text-faint)]">
+                  04 · USGS · M4.0+ / 7D
+                </span>
+              }
             />
             <EarthquakeList />
           </div>
         </section>
       </div>
-    </div>
-  );
-}
-
-function BandDivider({
-  index,
-  label,
-  source,
-}: {
-  index: string;
-  label: string;
-  source?: string;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4 border-b border-[var(--border)] pb-3">
-      <div className="flex items-center gap-3">
-        <span className="font-mono text-[10px] tracking-[0.22em] text-[var(--accent)]">
-          {index}
-        </span>
-        <span className="font-mono text-[11px] uppercase tracking-[0.22em] text-[var(--text)]">
-          {label}
-        </span>
-      </div>
-      {source && (
-        <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--text-faint)]">
-          {source}
-        </span>
-      )}
     </div>
   );
 }
