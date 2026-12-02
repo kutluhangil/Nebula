@@ -1,0 +1,40 @@
+# Nebula on macmini-server. Opens no host ports; public only through
+# Cloudflare Tunnel (nebula -> https://nebula.kutluhangil.dev).
+# Image optimisation cache lives on the 1 TB disk: /srv/data/apps/nebula/cache.
+# Install and update from Mac: ./scripts/deploy-server.sh
+name: nebula
+services:
+  nebula:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: nebula:latest
+    restart: unless-stopped
+    env_file: .env
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    volumes:
+      - /srv/data/apps/nebula/cache:/app/.next/cache
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/icon.svg']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.2
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --url http://nebula:3000
+    env_file: tunnel.env
+    depends_on:
+      nebula:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m

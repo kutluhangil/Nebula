@@ -3,7 +3,7 @@
 <img src="docs/media/hero.svg" alt="Nebula — the live dashboard: a globe with the ISS crossing it, stat tiles, earthquake pings, source health probes and a storm notification" width="100%">
 
 <p>
-  <a href="https://nebula-tau-nine.vercel.app"><img alt="Live demo" src="https://img.shields.io/badge/live%20demo-open%20dashboard-9b8cff?style=for-the-badge&labelColor=08061a"></a>
+  <a href="https://nebula.kutluhangil.dev"><img alt="Live demo" src="https://img.shields.io/badge/live%20demo-open%20dashboard-9b8cff?style=for-the-badge&labelColor=08061a"></a>
   <img alt="Next.js 16" src="https://img.shields.io/badge/Next.js%2016-App%20Router-4ee6ff?style=for-the-badge&labelColor=08061a">
   <img alt="React Three Fiber" src="https://img.shields.io/badge/R3F-WebGL%20globe-ff7ab8?style=for-the-badge&labelColor=08061a">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-9b8cff?style=for-the-badge&labelColor=08061a">
@@ -124,6 +124,8 @@ npm test                     # Playwright e2e + API contracts
 ```
 
 `NASA_API_KEY` is optional (`DEMO_KEY` works with NASA hourly limits). `OPENAI_API_KEY` enables model-synthesised daily briefings; without it the briefing uses measured figures only. `NEXT_PUBLIC_SITE_URL` configures canonical and Open Graph metadata URLs.
+
+The live site runs on a home server (`macmini-server`) behind Cloudflare Tunnel at [nebula.kutluhangil.dev](https://nebula.kutluhangil.dev). `scripts/deploy-server.sh` lints, typechecks and builds the Next.js standalone image on the server (`deploy/Dockerfile`, `deploy/compose.yaml`); keys live in the git-ignored `deploy/.env`, and the image cache sits on the 1 TB disk at `/srv/data/apps/nebula/cache`.
 
 ```
 app/            routes: landing (/), dashboard, sky, space, earth, launches, news, timeline, favorites

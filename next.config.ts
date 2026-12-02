@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Self-contained server bundle for the macmini-server container (deploy/Dockerfile).
+  output: "standalone",
   images: {
     // Only the hosts this app actually reads. The imgur and wikimedia entries
     // were left over from the retired r-spacex feed, and would have quietly
